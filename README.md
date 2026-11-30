@@ -564,7 +564,7 @@ A data em `--data` refere-se às observações meteorológicas. O programa compa
 
 ## Consulta por clique no mapa
 
-Depois de gerar o mapa, inicie o servidor local informando o raster de NDVI usado na consulta. Os arquivos de elevação, inclinação e solo são opcionais. Use os mesmos arquivos informados ao gerar as camadas do mapa: eles são configurados separadamente e sua correspondência não é conferida automaticamente.
+Ao gerar o mapa, os caminhos dos arquivos de NDVI, elevação, inclinação e solo são registrados em `data/configuracao/mapa_atual.json`. Em seguida, inicie o servidor local: ele lê essa configuração para consultar as mesmas fontes usadas pelo mapa. Os argumentos espaciais são opcionais; selecione apenas os arquivos que deseja usar.
 
 ```powershell
 $ndvi = ".\data\processed\sentinel2\20261106T001415084591Z\chapeco_20240201_ndvi_mosaico_datado.tif"
@@ -572,10 +572,10 @@ $elevacao = ".\data\processed\copernicus_dem\20261111T002755596384Z\chapeco_elev
 $inclinacao = ".\data\processed\copernicus_dem\20261111T002755596384Z\chapeco_inclinacao_graus.tif"
 $arquivoSolo = ".\data\raw\ibge_pedologia\chapeco_bdia\pedo_area_mu_4204202.zip"
 .\.venv\Scripts\python.exe .\src\gerar_mapa.py --data 2024-02-01 --ndvi $ndvi --elevacao $elevacao --inclinacao $inclinacao --solo $arquivoSolo
-.\.venv\Scripts\python.exe .\src\servidor_mapa.py --ndvi $ndvi --elevacao $elevacao --inclinacao $inclinacao --solo $arquivoSolo
+.\.venv\Scripts\python.exe .\src\servidor_mapa.py
 ```
 
-Com o servidor em execução, abra `http://127.0.0.1:8001/chapeco.html` e clique no mapa. O popup apresenta coordenadas, NDVI e sua data informada no arquivo, elevação, inclinação e unidades de solo encontradas. Valores fora da cobertura ou sem dados válidos são indicados como indisponíveis. A data do NDVI consultado é lida da tag do raster e não é comparada automaticamente à data climática nesse popup.
+Com o servidor em execução, abra `http://127.0.0.1:8001/chapeco.html` e clique no mapa. Após gerar um novo mapa, reinicie o servidor e atualize a página: identificadores diferentes bloqueiam a consulta e exibem um aviso. O popup apresenta coordenadas, NDVI e sua data informada no arquivo, elevação, inclinação e unidades de solo encontradas. Valores fora da cobertura ou sem dados válidos são indicados como indisponíveis. A data do NDVI consultado é lida da tag do raster e não é comparada automaticamente à data climática nesse popup.
 
 As observações climáticas continuam disponíveis no marcador do ponto de referência: o clique não consulta clima para outras coordenadas. A camada de solo representa um mapeamento regional e não substitui uma análise local. Para encerrar o servidor, pressione `Ctrl+C` no terminal.
 

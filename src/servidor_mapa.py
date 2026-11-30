@@ -1,4 +1,3 @@
-import argparse
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
@@ -10,6 +9,7 @@ import rasterio
 
 from consultar_raster_ponto import consultar_raster_ponto
 from consultar_solo import consultar_solo_ponto, formatar_valor
+from fontes_mapa import carregar_configuracao
 
 PASTA_MAPAS = Path(__file__).resolve().parent.parent / "data" / "maps"
 
@@ -20,6 +20,7 @@ class ServidorMapa(SimpleHTTPRequestHandler):
     arquivo_inclinacao = None
     dados_solo = None
     data_ndvi = None
+    id_mapa = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PASTA_MAPAS), **kwargs)
@@ -31,6 +32,19 @@ class ServidorMapa(SimpleHTTPRequestHandler):
             return super().do_GET()
 
         parametros = parse_qs(requisicao.query)
+
+        id_recebido = parametros.get("id_mapa", [None])[0]
+
+        if not self.id_mapa or id_recebido != self.id_mapa:
+            return self.enviar_json(
+                {
+                    "erro": (
+                        "O mapa e o servidor estão usando configurações "
+                        "diferentes. Reinicie o servidor e atualize o mapa."
+                    )
+                },
+                status=409,
+            )
 
         try:
             latitude = float(parametros["latitude"][0])
@@ -50,11 +64,14 @@ class ServidorMapa(SimpleHTTPRequestHandler):
                 status=400,
             )
 
-        valor_ndvi = consultar_raster_ponto(
-            self.arquivo_ndvi,
-            latitude=latitude,
-            longitude=longitude,
-        )
+        valor_ndvi = None
+
+        if self.arquivo_ndvi is not None:
+            valor_ndvi = consultar_raster_ponto(
+                self.arquivo_ndvi,
+                latitude=latitude,
+                longitude=longitude,
+            )
 
         valor_elevacao = None
         valor_inclinacao = None
@@ -111,61 +128,44 @@ class ServidorMapa(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Disponibiliza o mapa e consulta pontos"
+    raiz_projeto = Path(__file__).resolve().parent.parent
+
+    arquivo_configuracao = (
+        raiz_projeto / "data" / "configuracao" / "mapa_atual.json"
     )
 
-    parser.add_argument(
-        "--ndvi",
-        type=Path,
-        required=True,
-        help="Arquivo raster de NDVI usado nas consultas",
-    )
+    configuracao = carregar_configuracao(arquivo_configuracao)
+    fontes = configuracao["fontes"]
 
-    parser.add_argument(
-        "--elevacao",
-        type=Path,
-        help="Arquivo raster de elevação",
-    )
+    ServidorMapa.id_mapa = configuracao["id_mapa"]
 
-    parser.add_argument(
-        "--inclinacao",
-        type=Path,
-        help="Arquivo raster de inclinação em graus",
-    )
+    for nome in ("ndvi", "elevacao", "inclinacao", "solo"):
+        caminho = fontes[nome]
 
-    parser.add_argument(
-        "--solo",
-        type=Path,
-        help="Arquivo vetorial das unidades de solo",
-    )
+        if caminho is None:
+            continue
 
-    argumentos = parser.parse_args()
+        arquivo = Path(caminho)
 
-    if not argumentos.ndvi.is_file():
-        parser.error(f"Arquivo de NDVI não encontrado: {argumentos.ndvi}")
+        if not arquivo.is_file():
+            raise FileNotFoundError(
+                f"Arquivo de {nome} não encontrado: {arquivo}"
+            )
 
-    ServidorMapa.arquivo_ndvi = argumentos.ndvi.resolve()
+        if nome == "solo":
+            ServidorMapa.dados_solo = gpd.read_file(arquivo)
+        else:
+            setattr(ServidorMapa, f"arquivo_{nome}", arquivo)
 
-    with rasterio.open(ServidorMapa.arquivo_ndvi) as raster:
-        ServidorMapa.data_ndvi = raster.tags().get("data_observacao_utc")
-
-    for nome in ("elevacao", "inclinacao"):
-        arquivo = getattr(argumentos, nome)
-
-        if arquivo is not None:
-            if not arquivo.is_file():
-                parser.error(f"Arquivo de {nome} não encontrado: {arquivo}")
-
-            setattr(ServidorMapa, f"arquivo_{nome}", arquivo.resolve())
-
-    if argumentos.solo is not None:
-        if not argumentos.solo.is_file():
-            parser.error(f"Arquivo de solo não encontrado: {argumentos.solo}")
-
-        ServidorMapa.dados_solo = gpd.read_file(argumentos.solo)
+    if ServidorMapa.arquivo_ndvi is not None:
+        with rasterio.open(ServidorMapa.arquivo_ndvi) as raster:
+            ServidorMapa.data_ndvi = raster.tags().get(
+                "data_observacao_utc"
+            )
 
     endereco = ("127.0.0.1", 8001)
 
+    print("Configuração carregada:", arquivo_configuracao)
     print("Servidor disponível em http://127.0.0.1:8001/chapeco.html")
+
     ThreadingHTTPServer(endereco, ServidorMapa).serve_forever()

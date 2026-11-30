@@ -26,6 +26,7 @@ from consultar_clima import consultar_observacoes
 from consultar_raster_ponto import consultar_raster_ponto
 from consultar_solo import consultar_solo_ponto, formatar_valor
 from data_ndvi import avaliar_data_raster_ndvi
+from fontes_mapa import criar_configuracao, preparar_fontes, salvar_configuracao
 
 
 def montar_popup(registros, data_observacao):
@@ -590,7 +591,17 @@ if __name__ == "__main__":
         ),
     ).add_to(mapa)
 
-    ConsultaPorClique().add_to(mapa)
+    fontes = preparar_fontes(
+        raiz_projeto,
+        ndvi=argumentos.ndvi,
+        elevacao=argumentos.elevacao,
+        inclinacao=argumentos.inclinacao,
+        solo=argumentos.solo,
+    )
+
+    configuracao = criar_configuracao(fontes)
+
+    ConsultaPorClique(configuracao["id_mapa"]).add_to(mapa)
     folium.LayerControl(collapsed=False).add_to(mapa)
     mapa.fit_bounds(limite.get_bounds())
 
@@ -599,6 +610,16 @@ if __name__ == "__main__":
 
     arquivo_mapa = pasta_mapas / "chapeco.html"
     mapa.save(str(arquivo_mapa))
+
+    configuracao = criar_configuracao(fontes)
+
+    arquivo_configuracao = (
+        raiz_projeto / "data" / "configuracao" / "mapa_atual.json"
+    )
+
+    salvar_configuracao(configuracao, arquivo_configuracao)
+
+    print(f"Configuração salva em: {arquivo_configuracao}")
 
     print(f"Limite utilizado: {arquivo_raw}")
     print(f"Mapa salvo em: {arquivo_mapa}")
