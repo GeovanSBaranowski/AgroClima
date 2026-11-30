@@ -24,13 +24,18 @@ class ConsultaPorClique(MacroElement):
 
             const parametros = new URLSearchParams({
                 latitude: latitude,
-                longitude: longitude
+                longitude: longitude,
+                id_mapa: {{ this.id_mapa | tojson }}
             });
 
             try {
                 const resposta = await fetch(
                     "/api/ponto?" + parametros.toString()
                 );
+
+                if (resposta.status === 409) {
+                    throw new Error("configuracao_diferente");
+                }
 
                 if (!resposta.ok) {
                     throw new Error("Falha na consulta");
@@ -88,14 +93,22 @@ class ConsultaPorClique(MacroElement):
                     return;
                 }
 
-                marcadorConsulta.setPopupContent(
-                    "Não foi possível consultar o ponto."
-                );
+                if (erro.message === "configuracao_diferente") {
+                    marcadorConsulta.setPopupContent(
+                        "O mapa e o servidor estão em versões diferentes. " +
+                        "Reinicie o servidor e atualize a página."
+                    );
+                } else {
+                    marcadorConsulta.setPopupContent(
+                        "Não foi possível consultar o ponto."
+                    );
+                }
             }
         });
         {% endmacro %}
     """)
 
-    def __init__(self):
+    def __init__(self, id_mapa):
         super().__init__()
         self._name = "ConsultaPorClique"
+        self.id_mapa = id_mapa

@@ -54,6 +54,7 @@ def endereco_servidor(tmp_path):
     ServidorTeste.arquivo_inclinacao = None
     ServidorTeste.dados_solo = solos
     ServidorTeste.data_ndvi = "2024-02-01"
+    ServidorTeste.id_mapa = "mapa-de-teste"
 
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), ServidorTeste)
     thread = threading.Thread(target=servidor.serve_forever, daemon=True)
@@ -71,7 +72,11 @@ def endereco_servidor(tmp_path):
 def test_consulta_ponto_com_ndvi_e_solo(endereco_servidor):
     resposta = requests.get(
         f"{endereco_servidor}/api/ponto",
-        params={"latitude": -27.5, "longitude": -52.5},
+        params={
+            "latitude": -27.5,
+            "longitude": -52.5,
+            "id_mapa": "mapa-de-teste",
+        },
         timeout=5,
     )
 
@@ -92,7 +97,11 @@ def test_consulta_ponto_com_ndvi_e_solo(endereco_servidor):
 def test_ponto_fora_da_cobertura(endereco_servidor):
     resposta = requests.get(
         f"{endereco_servidor}/api/ponto",
-        params={"latitude": -29, "longitude": -52.5},
+        params={
+            "latitude": -29,
+            "longitude": -52.5,
+            "id_mapa": "mapa-de-teste",
+        },
         timeout=5,
     )
 
@@ -113,9 +122,29 @@ def test_ponto_fora_da_cobertura(endereco_servidor):
 def test_rejeita_coordenadas_invalidas(endereco_servidor, parametros):
     resposta = requests.get(
         f"{endereco_servidor}/api/ponto",
-        params=parametros,
+        params={**parametros, "id_mapa": "mapa-de-teste"},
         timeout=5,
     )
 
     assert resposta.status_code == 400
+    assert "erro" in resposta.json()
+
+
+@pytest.mark.parametrize("id_mapa", [None, "outro-mapa"])
+def test_rejeita_identificador_ausente_ou_diferente(
+    endereco_servidor,
+    id_mapa,
+):
+    parametros = {"latitude": -27.5, "longitude": -52.5}
+
+    if id_mapa is not None:
+        parametros["id_mapa"] = id_mapa
+
+    resposta = requests.get(
+        f"{endereco_servidor}/api/ponto",
+        params=parametros,
+        timeout=5,
+    )
+
+    assert resposta.status_code == 409
     assert "erro" in resposta.json()
