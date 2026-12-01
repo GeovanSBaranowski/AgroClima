@@ -192,6 +192,16 @@ def estilizar_limite_municipal(feicao):
         "weight": 2,
         "fill": False,
     }
+
+def salvar_mapa_com_configuracao(
+    mapa,
+    configuracao,
+    arquivo_mapa,
+    arquivo_configuracao,
+):
+    ConsultaPorClique(configuracao["id_mapa"]).add_to(mapa)
+    mapa.save(str(arquivo_mapa))
+    salvar_configuracao(configuracao, arquivo_configuracao)
         
 if __name__ == "__main__":
 
@@ -601,7 +611,8 @@ if __name__ == "__main__":
 
     configuracao = criar_configuracao(fontes)
 
-    ConsultaPorClique(configuracao["id_mapa"]).add_to(mapa)
+    configuracao["data_clima"] = argumentos.data.isoformat()
+
     folium.LayerControl(collapsed=False).add_to(mapa)
     mapa.fit_bounds(limite.get_bounds())
 
@@ -609,15 +620,18 @@ if __name__ == "__main__":
     pasta_mapas.mkdir(parents=True, exist_ok=True)
 
     arquivo_mapa = pasta_mapas / "chapeco.html"
-    mapa.save(str(arquivo_mapa))
 
-    configuracao = criar_configuracao(fontes)
 
     arquivo_configuracao = (
         raiz_projeto / "data" / "configuracao" / "mapa_atual.json"
     )
 
-    salvar_configuracao(configuracao, arquivo_configuracao)
+    salvar_mapa_com_configuracao(
+        mapa,
+        configuracao,
+        arquivo_mapa,
+        arquivo_configuracao,
+    )
 
     print(f"Configuração salva em: {arquivo_configuracao}")
 

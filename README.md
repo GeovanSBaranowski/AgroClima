@@ -577,7 +577,7 @@ $arquivoSolo = ".\data\raw\ibge_pedologia\chapeco_bdia\pedo_area_mu_4204202.zip"
 
 Com o servidor em execução, abra `http://127.0.0.1:8001/chapeco.html` e clique no mapa. Após gerar um novo mapa, reinicie o servidor e atualize a página: identificadores diferentes bloqueiam a consulta e exibem um aviso. O popup apresenta coordenadas, NDVI e sua data informada no arquivo, elevação, inclinação e unidades de solo encontradas. Valores fora da cobertura ou sem dados válidos são indicados como indisponíveis. A data do NDVI consultado é lida da tag do raster e não é comparada automaticamente à data climática nesse popup.
 
-As observações climáticas continuam disponíveis no marcador do ponto de referência: o clique não consulta clima para outras coordenadas. A camada de solo representa um mapeamento regional e não substitui uma análise local. Para encerrar o servidor, pressione `Ctrl+C` no terminal.
+A consulta por clique busca observações climáticas para a data do mapa e as coordenadas exatas no PostgreSQL. Quando não há registros para essas coordenadas, o popup informa a ausência; falhas de conexão são informadas separadamente. A consulta não coleta novos dados e não atribui ao ponto clicado observações de outro local. O marcador de referência mantém sua consulta anterior. A camada de solo representa um mapeamento regional e não substitui uma análise local. Para encerrar o servidor, pressione `Ctrl+C` no terminal.
 
 ## Tratamento dos dados meteorológicos
 

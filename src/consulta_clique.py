@@ -74,6 +74,26 @@ class ConsultaPorClique(MacroElement):
                     });
                 }
 
+                let linhasClima;
+                if (dados.clima_indisponivel) {
+                    linhasClima = ["Clima: consulta indisponível"];
+                } else if (dados.clima.length === 0) {
+                    linhasClima = ["Clima: sem observações para as coordenadas exatas"];
+                } else {
+                    const nomes = {
+                        T2M: "Temperatura do ar",
+                        RH2M: "Umidade relativa do ar",
+                        PRECTOTCORR: "Precipitação"
+                    };
+                    linhasClima = dados.clima.map(function (observacao) {
+                        const nome = nomes[observacao.variavel] || observacao.variavel;
+                        const valor = observacao.valor === null
+                            ? "Sem medição"
+                            : observacao.valor.toFixed(2) + " " + observacao.unidade;
+                        return nome + ": " + valor;
+                    });
+                }
+
                 conteudo.textContent = [
                     "Ponto selecionado",
                     "Latitude: " + dados.latitude.toFixed(4),
@@ -82,7 +102,9 @@ class ConsultaPorClique(MacroElement):
                     "Data informada no NDVI (UTC): " + (dados.data_ndvi || "não informada"),
                     "Elevação: " + textoElevacao,
                     "Inclinação: " + textoInclinacao,
-                    ...linhasSolo
+                    ...linhasSolo,
+                    "Clima (NASA POWER, UTC): " + dados.data_clima,
+                    ...linhasClima
                 ].join(String.fromCharCode(10));
 
                 marcadorConsulta.setPopupContent(conteudo);
