@@ -1,9 +1,11 @@
 import threading
+from datetime import date
 from http.server import ThreadingHTTPServer
 
 import geopandas as gpd
 import numpy as np
 import pytest
+import psycopg
 import rasterio
 import requests
 from rasterio.transform import from_origin
@@ -13,7 +15,8 @@ from servidor_mapa import ServidorMapa
 
 
 @pytest.fixture
-def endereco_servidor(tmp_path):
+def endereco_servidor(tmp_path, monkeypatch):
+    monkeypatch.setattr("servidor_mapa.buscar_clima", lambda *args: [])
     arquivo_ndvi = tmp_path / "ndvi.tif"
 
     with rasterio.open(
@@ -55,6 +58,7 @@ def endereco_servidor(tmp_path):
     ServidorTeste.dados_solo = solos
     ServidorTeste.data_ndvi = "2024-02-01"
     ServidorTeste.id_mapa = "mapa-de-teste"
+    ServidorTeste.data_clima = date(2024, 2, 1)
 
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), ServidorTeste)
     thread = threading.Thread(target=servidor.serve_forever, daemon=True)
@@ -148,3 +152,51 @@ def test_rejeita_identificador_ausente_ou_diferente(
 
     assert resposta.status_code == 409
     assert "erro" in resposta.json()
+
+
+def test_consulta_clima_na_data_e_coordenadas_exatas(endereco_servidor, monkeypatch):
+    chamadas = []
+    observacoes = [{"variavel": "T2M", "valor": 0.0, "unidade": "C",
+                    "fonte": "NASA_POWER", "referencia_temporal": "UTC"}]
+
+    def consulta(data, latitude, longitude):
+        chamadas.append((data, latitude, longitude))
+        return observacoes
+
+    monkeypatch.setattr("servidor_mapa.buscar_clima", consulta)
+    resposta = requests.get(
+        f"{endereco_servidor}/api/ponto",
+        params={"latitude": -27.1, "longitude": -52.62, "id_mapa": "mapa-de-teste"},
+        timeout=5,
+    )
+    assert resposta.status_code == 200
+    assert chamadas == [(date(2024, 2, 1), -27.1, -52.62)]
+    assert resposta.json()["clima"] == observacoes
+    assert resposta.json()["data_clima"] == "2024-02-01"
+    assert resposta.json()["clima_indisponivel"] is False
+
+
+def test_falha_no_banco_preserva_outros_dados(endereco_servidor, monkeypatch):
+    def falhar(*args):
+        raise psycopg.OperationalError("falha simulada")
+
+    monkeypatch.setattr("servidor_mapa.buscar_clima", falhar)
+    resposta = requests.get(
+        f"{endereco_servidor}/api/ponto",
+        params={"latitude": -27.5, "longitude": -52.5, "id_mapa": "mapa-de-teste"},
+        timeout=5,
+    )
+    assert resposta.status_code == 200
+    assert resposta.json()["clima"] is None
+    assert resposta.json()["clima_indisponivel"] is True
+    assert resposta.json()["ndvi"] == pytest.approx(0.75)
+
+
+def test_clima_sem_observacoes_e_consulta_bem_sucedida(endereco_servidor):
+    resposta = requests.get(
+        f"{endereco_servidor}/api/ponto",
+        params={"latitude": -27.5, "longitude": -52.5, "id_mapa": "mapa-de-teste"},
+        timeout=5,
+    )
+    assert resposta.json()["clima"] == []
+    assert resposta.json()["clima_indisponivel"] is False

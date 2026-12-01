@@ -1,18 +1,34 @@
 import json
+import os
+from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import geopandas as gpd
+import psycopg
 import rasterio
+from dotenv import load_dotenv
 
+from clima_ponto import consultar_clima_ponto
 from consultar_raster_ponto import consultar_raster_ponto
 from consultar_solo import consultar_solo_ponto, formatar_valor
 from fontes_mapa import carregar_configuracao
 
 PASTA_MAPAS = Path(__file__).resolve().parent.parent / "data" / "maps"
 
+
+def buscar_clima(data_clima, latitude, longitude):
+    with psycopg.connect(
+        host=os.environ["PGHOST"],
+        port=int(os.environ["PGPORT"]),
+        dbname=os.environ["PGDATABASE"],
+        user=os.environ["PGUSER"],
+        password=os.environ["PGPASSWORD"],
+        connect_timeout=5,
+    ) as conexao:
+        return consultar_clima_ponto(conexao, data_clima, latitude, longitude)
 
 class ServidorMapa(SimpleHTTPRequestHandler):
     arquivo_ndvi = None
@@ -21,6 +37,7 @@ class ServidorMapa(SimpleHTTPRequestHandler):
     dados_solo = None
     data_ndvi = None
     id_mapa = None
+    data_clima = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PASTA_MAPAS), **kwargs)
@@ -34,6 +51,8 @@ class ServidorMapa(SimpleHTTPRequestHandler):
         parametros = parse_qs(requisicao.query)
 
         id_recebido = parametros.get("id_mapa", [None])[0]
+
+
 
         if not self.id_mapa or id_recebido != self.id_mapa:
             return self.enviar_json(
@@ -107,6 +126,12 @@ class ServidorMapa(SimpleHTTPRequestHandler):
                     "legenda": formatar_valor(unidade.get("legenda")),
                 })
 
+        try:
+            clima = buscar_clima(self.data_clima, latitude, longitude)
+            clima_indisponivel = False
+        except (psycopg.Error, KeyError, ValueError):
+            clima = None
+            clima_indisponivel = True
         self.enviar_json({
             "latitude": latitude,
             "longitude": longitude,
@@ -115,6 +140,9 @@ class ServidorMapa(SimpleHTTPRequestHandler):
             "elevacao": valor_elevacao,
             "inclinacao": valor_inclinacao,
             "solo": unidades_solo,
+            "data_clima": self.data_clima.isoformat(),
+            "clima": clima,
+            "clima_indisponivel": clima_indisponivel,
         })
 
     def enviar_json(self, dados, status=200):
@@ -130,6 +158,8 @@ class ServidorMapa(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     raiz_projeto = Path(__file__).resolve().parent.parent
 
+    load_dotenv(raiz_projeto / ".env")
+
     arquivo_configuracao = (
         raiz_projeto / "data" / "configuracao" / "mapa_atual.json"
     )
@@ -138,6 +168,12 @@ if __name__ == "__main__":
     fontes = configuracao["fontes"]
 
     ServidorMapa.id_mapa = configuracao["id_mapa"]
+
+    ServidorMapa.data_clima = date.fromisoformat(
+        configuracao["data_clima"]
+    )
+
+    print(f"Data climática do mapa: {ServidorMapa.data_clima}")
 
     for nome in ("ndvi", "elevacao", "inclinacao", "solo"):
         caminho = fontes[nome]
